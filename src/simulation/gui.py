@@ -3,7 +3,7 @@ from environment.grid import Environment
 from agents.john_connor import john_conner
 from agents.t800 import T_800
 from agents.t1000 import T_1000
-
+from ai.pathfinding import astar
 
 class SimulationGUI:
     def __init__(self, root):
@@ -65,12 +65,38 @@ class SimulationGUI:
         }
         self.environment.safe_zone_location(3, occupied_position)
         self.environment.obstacles_block(20, occupied_position)
+        self.astar_path = []
+        self.update_astar_path()
         self.john_start_health = self.john.health
         self.t800_start_health = self.t800.health
         self.t1000_start_health = self.t1000.health
         self.status_label.config(text="Simulation ready")
         self.draw_grid()
         self.update_metrics()
+
+    def update_astar_path(self):
+        safe_zones = self.environment.safe_zone
+        other_agents = [
+            agent for agent in self.agents
+            if agent != self.john and agent.is_alive()
+        ]
+        possible_paths = []
+        for goal in safe_zones:
+            path = astar(
+                self.environment,
+                self.john.position,
+                goal,
+                other_agents
+            )
+            if path is not None:
+                possible_paths.append(path)
+        if possible_paths:
+            self.astar_path = min(
+                possible_paths,
+                key=len
+            )
+        else:
+            self.astar_path = []
 
     def draw_grid(self):
         self.canvas.delete("all")
@@ -90,6 +116,40 @@ class SimulationGUI:
                     fill=colour,
                     outline="grey"
                 )
+        if self.astar_path:
+            for position in self.astar_path[1:-1]:
+                column, row = position
+                x1 = column * self.cell_size
+                y1 = row * self.cell_size
+                x2 = x1 + self.cell_size
+                y2 = y1 + self.cell_size
+
+                self.canvas.create_rectangle(
+                    x1, y1, x2, y2,
+                    fill="lightblue",
+                    outline="blue"
+                )
+
+            start_column, start_row = self.astar_path[0]
+            self.canvas.create_rectangle(
+                start_column * self.cell_size,
+                start_row * self.cell_size,
+                (start_column + 1) * self.cell_size,
+                (start_row + 1) * self.cell_size,
+                fill="lightgreen",
+                outline="green"
+            )
+
+            goal_column, goal_row = self.astar_path[-1]
+            self.canvas.create_rectangle(
+                goal_column * self.cell_size,
+                goal_row * self.cell_size,
+                (goal_column + 1) * self.cell_size,
+                (goal_row + 1) * self.cell_size,
+                fill="tomato",
+                outline="red"
+            )
+
         self.draw_agent(self.john, "blue", "J")
         self.draw_agent(self.t800, "orange", "800")
         self.draw_agent(self.t1000, "red", "1000")
@@ -141,7 +201,7 @@ class SimulationGUI:
                 result = agent.t_800_action(other_agents, self.environment)
             elif agent.name == "T-1000":
                 result = agent.t1000_action(other_agents, self.environment)
-
+        self.update_astar_path()
         self.draw_grid()
         self.update_metrics()
         self.check_result()
